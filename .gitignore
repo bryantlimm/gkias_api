@@ -1,0 +1,17 @@
+# dependencies & build output
+node_modules/
+dist/
+.vercel/
+
+# secrets: NEVER commit these
+.env
+.env.*
+!.env.example
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+service-account*.json
+*.pem
+
+# misc
+*.log
+.DS_Store
