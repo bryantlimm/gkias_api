@@ -1,5 +1,6 @@
 // Vercel entry point: it detects this file and runs the exported Express app.
 // (For local development, see src/dev.ts.)
+/// <reference types="node" />
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
