@@ -27,6 +27,29 @@ Check it works:
 **Never commit `.env` or the key file** (both are in `.gitignore`). On Vercel, set these under
 Project → Settings → Environment Variables, then redeploy.
 
+## Endpoints
+
+All public, read-only, no login needed. Data is always fresh (`Cache-Control: no-store`).
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /health` | `{status:"ok"}`: the API is up |
+| `GET /health/firebase` | can the API reach Firestore? |
+| `GET /settings` | `{homePage, bannerSection, photoSection}` in one call (a missing section is `null`) |
+| `GET /settings/:section` | one of `homePage`, `bannerSection`, `photoSection` (404 otherwise) |
+| `GET /schedules` | `{schedules:[{id,name,time,order,imageUrl,description}]}` ordered by `order` |
+| `GET /news?limit=3` | `{news:[{id,title,imageUrl,date,dateISO}]}` newest first (default and max: 100) |
+| `GET /news/:id` | one article: same fields plus `body` and `pdfUrl` (404 if not found) |
+
+Conventions: lists are wrapped in a named key (`{news:[...]}`) so we can add paging later; a single
+item is returned as a plain object. `date` is display text in Jakarta time (`"4 Desember 2026"`);
+`dateISO` is the machine-readable timestamp. Only fields listed in `src/routes/*.ts` are ever returned.
+
+## Tests
+
+`npm test` runs the endpoint tests against a small in-memory fake of Firestore (`src/tests/fakeDb.ts`),
+so no credentials are needed. They cover ordering, limits, dates, hidden fields, 404s and error handling.
+
 ## Layout
 
 ```
@@ -35,11 +58,28 @@ src/dev.ts                local dev server (Vercel never runs this)
 src/config/env.ts         reads settings from environment variables
 src/lib/firebase.ts       lazy firebase-admin setup (Firestore, Auth, Storage)
 src/routes/health.ts      /health and /health/firebase
+src/routes/settings.ts    /settings (home page, banner, photo sections)
+src/routes/schedules.ts   /schedules
+src/routes/news.ts        /news and /news/:id
+src/lib/serialize.ts      Firestore -> clean JSON helpers (dates, strings)
+src/tests/                endpoint tests + the fake database
 src/middleware/errors.ts  404 + error handler
 ```
 
 Add new route files under `src/routes/` and mount them in `src/index.ts`.
 Don't create `src/app.ts` or `src/server.ts` — Vercel looks for those names as entry points.
+
+## Dependency note (important)
+
+`package.json` has an `overrides` entry pinning `jose` to 5.x. `firebase-admin` 14 pulls in
+`jwks-rsa` 4, which needs `jose` 6, and `jose` 6 is ESM-only: Vercel's runtime can't `require()` it
+and the whole API crashes with `ERR_REQUIRE_ESM`. `jose` 5.x ships a normal CommonJS build and
+`jwks-rsa` only uses two functions that exist in both. If you upgrade `firebase-admin` later, re-check
+whether the override is still needed.
+
+After changing dependencies, run `npm run check:vercel`: it loads the compiled app with
+`require()` of ES modules disabled (how Vercel behaves). Local Node allows it, so local
+`npm run dev` can work while Vercel crashes.
 
 ## Deploy
 

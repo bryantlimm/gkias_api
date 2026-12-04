@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "tsx watch src/dev.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:vercel": "tsc --noEmit false --outDir .check && node --no-experimental-require-module -e \"require('./.check/index.js'); console.log('OK: app loads under Vercel-style rules'); process.exit(0)\" && rm -rf .check",
+    "test": "tsx --test src/tests/*.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",
