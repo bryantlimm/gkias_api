@@ -41,9 +41,39 @@ All public, read-only, no login needed. Data is always fresh (`Cache-Control: no
 | `GET /news?limit=3` | `{news:[{id,title,imageUrl,date,dateISO}]}` newest first (default and max: 100) |
 | `GET /news/:id` | one article: same fields plus `body` and `pdfUrl` (404 if not found) |
 
+Public write (no login, rate-limited to 5/hour per visitor):
+
+| Endpoint | Does |
+| --- | --- |
+| `POST /deletion-requests` `{email, reason}` | files an account-deletion request (always answers `202 received`; repeats within 24h are ignored) |
+
+Needs a login (`Authorization: Bearer <Firebase ID token>`):
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /me` | `{uid, email, name, role}` of the caller; the role always comes from the database |
+| `PATCH /me` `{name}` | changes the caller's own display name; nothing else can be changed this way |
+
 Conventions: lists are wrapped in a named key (`{news:[...]}`) so we can add paging later; a single
 item is returned as a plain object. `date` is display text in Jakarta time (`"4 Desember 2026"`);
 `dateISO` is the machine-readable timestamp. Only fields listed in `src/routes/*.ts` are ever returned.
+
+## Authentication
+
+`src/middleware/auth.ts` has two building blocks for new routes:
+
+```ts
+router.use(requireAuth(deps));                  // must send a valid Firebase ID token (else 401)
+router.post('/x', requireRole('admin'), ...);   // and have this role in the database (else 403)
+```
+
+The token proves *who* someone is; their *role* is always read from `users/{uid}` in Firestore,
+never from anything the browser sends. Roles: `admin`, `pelayan`, `volunteer`, `regular`
+(anything unknown is treated as `regular`). Because the token goes in a header (not a cookie),
+the API is not exposed to cross-site request forgery. A deleted account loses access straight
+away because its `users` profile is gone.
+
+`createApp()` takes `{getDb, verifyToken, now}` so tests can swap in fakes.
 
 ## Tests
 
@@ -61,6 +91,11 @@ src/routes/health.ts      /health and /health/firebase
 src/routes/settings.ts    /settings (home page, banner, photo sections)
 src/routes/schedules.ts   /schedules
 src/routes/news.ts        /news and /news/:id
+src/routes/me.ts          /me (logged-in user's profile)
+src/routes/deletionRequests.ts  /deletion-requests (public form)
+src/middleware/auth.ts    requireAuth + requireRole
+src/middleware/rateLimit.ts  per-IP rate limiter
+src/deps.ts               the swappable dependencies (database, token check, clock)
 src/lib/serialize.ts      Firestore -> clean JSON helpers (dates, strings)
 src/tests/                endpoint tests + the fake database
 src/middleware/errors.ts  404 + error handler

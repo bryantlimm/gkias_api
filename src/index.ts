@@ -3,18 +3,23 @@
 /// <reference types="node" />
 import cors from 'cors';
 import express from 'express';
-import type { Firestore } from 'firebase-admin/firestore';
 import helmet from 'helmet';
 import { env } from './config/env';
-import { getDb as defaultGetDb } from './lib/firebase';
+import type { AppDeps } from './deps';
+import { getDb as defaultGetDb, verifyIdToken } from './lib/firebase';
 import { errorHandler, notFound } from './middleware/errors';
+import { deletionRequestsRouter } from './routes/deletionRequests';
 import healthRouter from './routes/health';
+import { meRouter } from './routes/me';
 import { newsRouter } from './routes/news';
 import { schedulesRouter } from './routes/schedules';
 import { settingsRouter } from './routes/settings';
 
-// `getDb` can be swapped out, which is how the tests run without a real database.
-export function createApp(getDb: () => Firestore = defaultGetDb) {
+// The database, token checking and clock can be swapped out: that is how the tests run
+// without a real Firebase project.
+export function createApp(overrides: Partial<AppDeps> = {}) {
+  const deps: AppDeps = { getDb: defaultGetDb, verifyToken: verifyIdToken, now: Date.now, ...overrides };
+  const { getDb } = deps;
   const app = express();
 
   app.set('trust proxy', 1); // we run behind Vercel's proxy
@@ -47,6 +52,12 @@ export function createApp(getDb: () => Firestore = defaultGetDb) {
   app.use('/settings', settingsRouter(getDb));
   app.use('/schedules', schedulesRouter(getDb));
   app.use('/news', newsRouter(getDb));
+
+  // Public write
+  app.use('/deletion-requests', deletionRequestsRouter(deps));
+
+  // Needs a logged-in user (Authorization: Bearer <Firebase ID token>)
+  app.use('/me', meRouter(deps));
 
   app.use(notFound);
   app.use(errorHandler);

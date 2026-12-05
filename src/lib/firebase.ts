@@ -56,3 +56,9 @@ export const getDb = () => getFirestore(getFirebaseApp());
 export const getFirebaseAuth = () => getAuth(getFirebaseApp());
 export const getBucket = () => getStorage(getFirebaseApp()).bucket();
 export const getProjectId = () => String(getFirebaseApp().options.projectId);
+
+/** Checks a Firebase ID token (sent by the website/app after login) and says who it belongs to. */
+export async function verifyIdToken(token: string): Promise<{ uid: string; email?: string }> {
+  const decoded = await getFirebaseAuth().verifyIdToken(token);
+  return { uid: decoded.uid, email: decoded.email };
+}

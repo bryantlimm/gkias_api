@@ -58,10 +58,12 @@ const listen = (app: ReturnType<typeof createApp>) =>
   });
 
 before(async () => {
-  ({ server, base } = await listen(createApp(() => createFakeDb(data as never))));
+  ({ server, base } = await listen(createApp({ getDb: () => createFakeDb(data as never) })));
   ({ server: failingServer, base: failingBase } = await listen(
-    createApp(() => {
-      throw new Error('simulated Firestore outage: secret-detail-123');
+    createApp({
+      getDb: () => {
+        throw new Error('simulated Firestore outage: secret-detail-123');
+      },
     }),
   ));
 });
@@ -89,7 +91,7 @@ describe('GET /settings', () => {
   });
   it('supports the legacy single heroImageUrl field', async () => {
     const db = createFakeDb({ settings: { homePage: { heroImageUrl: 'https://img/old.jpg' } } });
-    const s = await listen(createApp(() => db));
+    const s = await listen(createApp({ getDb: () => db }));
     try {
       const { body } = await get('/settings/homePage', s.base);
       assert.deepEqual(body.heroImageUrls, ['https://img/old.jpg']);
