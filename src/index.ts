@@ -6,19 +6,25 @@ import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
 import type { AppDeps } from './deps';
-import { getDb as defaultGetDb, verifyIdToken } from './lib/firebase';
+import { getBucket as defaultGetBucket, getDb as defaultGetDb, verifyIdToken } from './lib/firebase';
 import { errorHandler, notFound } from './middleware/errors';
-import { deletionRequestsRouter } from './routes/deletionRequests';
 import healthRouter from './routes/health';
 import { meRouter } from './routes/me';
 import { newsRouter } from './routes/news';
 import { schedulesRouter } from './routes/schedules';
 import { settingsRouter } from './routes/settings';
+import { uploadsRouter } from './routes/uploads';
 
 // The database, token checking and clock can be swapped out: that is how the tests run
 // without a real Firebase project.
 export function createApp(overrides: Partial<AppDeps> = {}) {
-  const deps: AppDeps = { getDb: defaultGetDb, verifyToken: verifyIdToken, now: Date.now, ...overrides };
+  const deps: AppDeps = {
+    getDb: defaultGetDb,
+    getBucket: defaultGetBucket,
+    verifyToken: verifyIdToken,
+    now: Date.now,
+    ...overrides,
+  };
   const { getDb } = deps;
   const app = express();
 
@@ -53,11 +59,9 @@ export function createApp(overrides: Partial<AppDeps> = {}) {
   app.use('/schedules', schedulesRouter(getDb));
   app.use('/news', newsRouter(getDb));
 
-  // Public write
-  app.use('/deletion-requests', deletionRequestsRouter(deps));
-
   // Needs a logged-in user (Authorization: Bearer <Firebase ID token>)
   app.use('/me', meRouter(deps));
+  app.use('/uploads', uploadsRouter(deps));
 
   app.use(notFound);
   app.use(errorHandler);

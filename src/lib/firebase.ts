@@ -54,7 +54,10 @@ function getFirebaseApp(): App {
 
 export const getDb = () => getFirestore(getFirebaseApp());
 export const getFirebaseAuth = () => getAuth(getFirebaseApp());
-export const getBucket = () => getStorage(getFirebaseApp()).bucket();
+export const getBucket = () => {
+  if (!process.env.FIREBASE_STORAGE_BUCKET) throw new ConfigError('FIREBASE_STORAGE_BUCKET is not set.');
+  return getStorage(getFirebaseApp()).bucket();
+};
 export const getProjectId = () => String(getFirebaseApp().options.projectId);
 
 /** Checks a Firebase ID token (sent by the website/app after login) and says who it belongs to. */

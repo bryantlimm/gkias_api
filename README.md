@@ -41,18 +41,20 @@ All public, read-only, no login needed. Data is always fresh (`Cache-Control: no
 | `GET /news?limit=3` | `{news:[{id,title,imageUrl,date,dateISO}]}` newest first (default and max: 100) |
 | `GET /news/:id` | one article: same fields plus `body` and `pdfUrl` (404 if not found) |
 
-Public write (no login, rate-limited to 5/hour per visitor):
-
-| Endpoint | Does |
-| --- | --- |
-| `POST /deletion-requests` `{email, reason}` | files an account-deletion request (always answers `202 received`; repeats within 24h are ignored) |
-
 Needs a login (`Authorization: Bearer <Firebase ID token>`):
 
 | Endpoint | Does |
 | --- | --- |
 | `GET /me` | `{uid, email, name, role}` of the caller; the role always comes from the database |
 | `PATCH /me` `{name}` | changes the caller's own display name; nothing else can be changed this way |
+
+Admin only (login + `admin` role) — file uploads, see "Uploads" below:
+
+| Endpoint | Does |
+| --- | --- |
+| `POST /uploads` `{folder, filename, contentType, size}` | checks the request and returns a 15-minute upload link for one new file |
+| `POST /uploads/complete` `{path}` | verifies what was uploaded and returns its permanent URL |
+| `DELETE /uploads?path=…` or `?url=…` | deletes a file (only inside the folders below) |
 
 Conventions: lists are wrapped in a named key (`{news:[...]}`) so we can add paging later; a single
 item is returned as a plain object. `date` is display text in Jakarta time (`"4 Desember 2026"`);
@@ -73,7 +75,54 @@ never from anything the browser sends. Roles: `admin`, `pelayan`, `volunteer`, `
 the API is not exposed to cross-site request forgery. A deleted account loses access straight
 away because its `users` profile is gone.
 
-`createApp()` takes `{getDb, verifyToken, now}` so tests can swap in fakes.
+`createApp()` takes `{getDb, getBucket, verifyToken, now}` so tests can swap in fakes.
+
+## Uploads
+
+Files never pass through this server (Vercel limits request bodies to 4.5 MB). Instead:
+1. the browser calls `POST /uploads` and gets a short-lived link for exactly one file path;
+2. the browser sends the file straight to Google Cloud Storage (`PUT`, same `Content-Type`);
+3. the browser calls `POST /uploads/complete`; the API checks the real size and type (a brand-new
+   file that doesn't match is deleted), attaches a Firebase download token and returns the URL.
+   The URL has the same shape as the ones Firebase's own SDK produced, so existing data and
+   `next/image` keep working.
+
+Allowed folders (anything else is refused, for upload, complete and delete alike):
+
+| Folder | Types | Max size |
+| --- | --- | --- |
+| `hero_images`, `gallery_images`, `banner_images`, `schedules`, `news_images` | JPEG, PNG, WebP, GIF | 10 MB |
+| `news_pdfs` | PDF | 25 MB |
+
+Adding a folder or type = edit `UPLOAD_FOLDERS` in `src/lib/storage.ts`.
+
+### One-time bucket setup (CORS)
+
+Browsers may only send files to the bucket if the bucket allows the website's origin. In the
+Google Cloud Console open **Cloud Shell** (the `>_` icon, top right), sign in as the project owner, and run:
+
+```bash
+cat > cors.json <<'EOF2'
+[
+  {
+    "origin": ["https://www.gkialamsutera.com", "https://gkialamsutera.com", "http://localhost:3000"],
+    "method": ["PUT"],
+    "responseHeader": ["Content-Type"],
+    "maxAgeSeconds": 3600
+  }
+]
+EOF2
+gcloud storage buckets update gs://YOUR-BUCKET --cors-file=cors.json
+```
+
+Check it from any terminal (expect `access-control-allow-origin` in the answer):
+
+```bash
+curl -i -X OPTIONS "https://storage.googleapis.com/YOUR-BUCKET/test.jpg" \
+  -H "Origin: https://www.gkialamsutera.com" \
+  -H "Access-Control-Request-Method: PUT" \
+  -H "Access-Control-Request-Headers: content-type"
+```
 
 ## Tests
 
@@ -92,7 +141,8 @@ src/routes/settings.ts    /settings (home page, banner, photo sections)
 src/routes/schedules.ts   /schedules
 src/routes/news.ts        /news and /news/:id
 src/routes/me.ts          /me (logged-in user's profile)
-src/routes/deletionRequests.ts  /deletion-requests (public form)
+src/routes/uploads.ts     /uploads (admin file uploads)
+src/lib/storage.ts        upload rules (folders, types, sizes) and path/URL helpers
 src/middleware/auth.ts    requireAuth + requireRole
 src/middleware/rateLimit.ts  per-IP rate limiter
 src/deps.ts               the swappable dependencies (database, token check, clock)

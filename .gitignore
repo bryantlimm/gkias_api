@@ -15,3 +15,6 @@ service-account*.json
 # misc
 *.log
 .DS_Store
+
+# output of npm run check:vercel
+.check/
